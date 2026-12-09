@@ -1,0 +1,82 @@
+# Publica uma versão: crie a tag (ex.: git tag v0.2.0 && git push origin v0.2.0).
+# Gera o instalador do Windows, o APK assinado e o SHA256SUMS.txt que o atualizador dos apps confere.
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: Instalador MSI
+        shell: bash
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          ./gradlew :desktop:packageMsi -Paether.version="$V" --console=plain
+          mkdir -p out
+          cp desktop/build/compose/binaries/main/msi/*.msi "out/Aether-$V-windows-x64.msi"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: out/*
+
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: gradle/actions/setup-gradle@v5
+      - name: APK assinado
+        env:
+          KEYSTORE_BASE64: ${{ secrets.AETHER_KEYSTORE_BASE64 }}
+          AETHER_KEYSTORE_PASSWORD: ${{ secrets.AETHER_KEYSTORE_PASSWORD }}
+          AETHER_KEY_ALIAS: ${{ secrets.AETHER_KEY_ALIAS }}
+          AETHER_KEY_PASSWORD: ${{ secrets.AETHER_KEY_PASSWORD }}
+        run: |
+          V="${GITHUB_REF_NAME#v}"
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::Configure os segredos AETHER_KEYSTORE_* (veja o README): sem assinatura o APK não atualiza por cima."
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 -d > "$RUNNER_TEMP/aether.jks"
+          export AETHER_KEYSTORE_PATH="$RUNNER_TEMP/aether.jks"
+          ./gradlew :android:assembleRelease -Paether.version="$V" --console=plain
+          mkdir -p out
+          cp android/build/outputs/apk/release/*-release.apk "out/Aether-$V-android.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: out/*
+
+  publish:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          path: dist
+          merge-multiple: true
+      - name: SHA-256 e release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum * > SHA256SUMS.txt
+          for f in *.apk; do sha256sum "$f" > "$f.sha256"; done
+          cat SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" * --title "Aether ${GITHUB_REF_NAME#v}" --generate-notes

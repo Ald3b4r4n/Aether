@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <!-- Tela (contorno) -->
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="4"
+        android:pathData="M36,37h36a4,4 0,0 1,4 4v26a4,4 0,0 1,-4 4h-36a4,4 0,0 1,-4 -4v-26a4,4 0,0 1,4 -4z" />
+    <!-- Base -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M48,74h12a2,2 0,0 1,0 4h-12a2,2 0,0 1,0 -4z" />
+    <!-- Ondas de transmissão -->
+    <path android:fillColor="#FFFFFFFF" android:pathData="M39,59a5,5 0,0 1,5 5h-5z" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="3.2"
+        android:pathData="M39,53a11,11 0,0 1,11 11" />
+    <path android:fillColor="#00000000" android:strokeColor="#FFFFFFFF" android:strokeWidth="3.2"
+        android:pathData="M39,47a17,17 0,0 1,17 17" />
+</vector>
