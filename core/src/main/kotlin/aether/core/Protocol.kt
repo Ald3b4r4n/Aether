@@ -25,6 +25,15 @@ enum class FrameType(val code: Int) {
     PLAY_URL(6),
     BYE(7),
     PING(8),
+
+    /** Celular -> PC: código de pareamento digitado. */
+    PAIR(9),
+
+    /** PC -> celular: estado da sessão de controle remoto. */
+    STATUS(10),
+
+    /** Celular -> PC: comando do controle remoto ([RemoteCommand]). */
+    REMOTE(11),
     ;
 
     companion object {
@@ -136,7 +145,7 @@ object KeyValues {
     }
 }
 
-enum class SessionMode { MIRROR, CONTROL }
+enum class SessionMode { MIRROR, CONTROL, REMOTE }
 
 /** Primeiro quadro de toda conexão: quem é o celular e o que ele quer fazer. */
 data class Hello(
@@ -148,6 +157,8 @@ data class Hello(
     val hasAudio: Boolean = false,
     val sampleRate: Int = 48_000,
     val channels: Int = 2,
+    /** Identidade estável do celular (pareamento do controle remoto). */
+    val deviceId: String = "",
 ) {
     fun toFrame() = Frame(
         FrameType.HELLO,
@@ -161,6 +172,7 @@ data class Hello(
                 "audio" to if (hasAudio) "1" else "0",
                 "sampleRate" to sampleRate.toString(),
                 "channels" to channels.toString(),
+                "id" to deviceId,
             ),
         ),
     )
@@ -172,6 +184,7 @@ data class Hello(
             val mode = when (m["mode"]) {
                 "mirror" -> SessionMode.MIRROR
                 "control" -> SessionMode.CONTROL
+                "remote" -> SessionMode.REMOTE
                 else -> throw ProtocolException("Modo desconhecido: ${m["mode"]}")
             }
             return Hello(
@@ -183,6 +196,7 @@ data class Hello(
                 hasAudio = m["audio"] == "1",
                 sampleRate = m["sampleRate"]?.toIntOrNull() ?: 48_000,
                 channels = m["channels"]?.toIntOrNull() ?: 2,
+                deviceId = m["id"].orEmpty().take(64),
             )
         }
     }

@@ -3,10 +3,12 @@ package aether.android.ui
 import aether.android.MainActivity
 import aether.android.UpdateUiState
 import aether.android.aether
+import aether.android.mirror.MediaMuter
 import aether.android.mirror.MirrorState
 import aether.android.mirror.MirrorStatus
 import aether.android.mirror.ReceiverClient
 import aether.core.ReceiverInfo
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -20,7 +22,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -31,9 +32,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
@@ -43,6 +44,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -80,20 +83,10 @@ fun HomeScreen(activity: MainActivity, onAbout: () -> Unit) {
     var addingIp by remember { mutableStateOf(false) }
 
     LazyColumn(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-        contentPadding = PaddingValues(16.dp),
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 16.dp, top = 4.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("Aether", fontSize = 26.sp, fontWeight = FontWeight.Bold)
-                    Text("Seu celular na tela do PC", color = Muted, fontSize = 14.sp)
-                }
-                IconButton(onClick = onAbout) { Icon(Icons.Filled.Info, "Sobre", tint = Muted) }
-            }
-        }
-
         if (update is UpdateUiState.Available) {
             item {
                 Row(
@@ -161,8 +154,9 @@ fun HomeScreen(activity: MainActivity, onAbout: () -> Unit) {
                 Text("Bom saber", fontWeight = FontWeight.SemiBold, color = Accent)
                 Spacer(Modifier.height(8.dp))
                 Text(
-                    "• Netflix, Prime Video, Disney+ e outros apps com DRM bloqueiam a captura: no PC eles aparecem pretos e sem som. " +
-                        "Isso é uma proteção desses apps e do Android.\n" +
+                    "• Netflix, Prime Video, HBO Max e outros apps com DRM bloqueiam a captura: no PC eles aparecem pretos e sem som. " +
+                        "Para esses, use a aba Controle: o PC abre o serviço oficial em tela cheia e o celular vira o controle.\n" +
+                        "• Durante o espelhamento, o som de mídia sai só no PC. Notificações, ligações e alarmes continuam tocando no celular.\n" +
                         "• Para vídeos de apps com \"Transmitir\" por DLNA (VLC, BubbleUPnP, Web Video Caster), escolha o PC direto na lista do app.\n" +
                         "• Para o áudio ir junto no espelhamento, o Android pede a permissão do microfone. O Aether não grava o microfone: " +
                         "ela só libera o som que os apps tocam.",
@@ -197,7 +191,22 @@ private fun MirrorCard(status: MirrorStatus, selected: ReceiverInfo?, activity: 
             },
             color = Color.White.copy(alpha = 0.85f), fontSize = 14.sp,
         )
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(12.dp))
+        val ctx = activity
+        var soundOnlyPc by remember { mutableStateOf(MediaMuter.isEnabled(ctx)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("Som só no PC", color = Color.White, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                Text("Desliga o som de mídia do celular. Notificações e ligações continuam.", color = Color.White.copy(alpha = 0.75f), fontSize = 12.sp)
+            }
+            Switch(
+                checked = soundOnlyPc,
+                onCheckedChange = { soundOnlyPc = it; MediaMuter.setEnabled(ctx, it) },
+                enabled = !active,
+                colors = SwitchDefaults.colors(checkedTrackColor = Color.White, checkedThumbColor = Color(0xFF2A1B6E)),
+            )
+        }
+        Spacer(Modifier.height(12.dp))
         val onLight = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = Color(0xFF2A1B6E))
         if (active) {
             Button(onClick = activity::stopMirror, colors = onLight, modifier = Modifier.fillMaxWidth()) {
@@ -206,6 +215,16 @@ private fun MirrorCard(status: MirrorStatus, selected: ReceiverInfo?, activity: 
         } else {
             Button(onClick = { selected?.let(activity::startMirror) }, enabled = selected != null, colors = onLight, modifier = Modifier.fillMaxWidth()) {
                 Icon(Icons.Filled.PlayArrow, null); Spacer(Modifier.width(8.dp)); Text("Espelhar agora")
+            }
+            Spacer(Modifier.height(8.dp))
+            OutlinedButton(
+                onClick = { activity.pickingAppFor.value = selected },
+                enabled = selected != null,
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = Color.White),
+                border = BorderStroke(1.dp, Color.White.copy(alpha = 0.6f)),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Icon(Icons.Filled.Search, null); Spacer(Modifier.width(8.dp)); Text("Buscar um app para espelhar")
             }
         }
     }

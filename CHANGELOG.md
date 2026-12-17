@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.0 (2026-12-17)
+
+- PC: Modo TV. Atalhos abrem Netflix, Prime Video, HBO Max, Crunchyroll e YouTube no Google Chrome, em tela cheia e com a sua conta.
+- Android: nova aba Controle. O celular vira o controle remoto do PC: setas e OK, play/pausa, ±10 s, volume, voltar, tela cheia, touchpad e teclado.
+- Pareamento por código de 4 dígitos mostrado no PC; a lista de celulares autorizados fica no app do PC, com o botão Remover.
+- Android: "Som só no PC" no espelhamento. O som de mídia do celular é desligado e volta ao parar; notificações, ligações e alarmes continuam no celular.
+- Android: botões Vol − e Vol + na notificação do espelhamento controlam o volume no PC.
+- Android: "Buscar um app para espelhar". Uma lista com busca mostra os apps do celular; o escolhido abre sozinho quando o espelhamento começa.
+- PC e Android: tela Sobre renovada, com foto, tecnologias, links (site, GitHub e LinkedIn) e licenças.
+
 ## 0.1.0 (2026-12-09)
 
 - Primeira versão do Aether.

@@ -1,21 +1,29 @@
 package aether.android
 
+import aether.android.mirror.InstalledApps
 import aether.android.mirror.MirrorService
+import aether.android.mirror.MirrorState
+import aether.android.mirror.MirrorStatus
 import aether.android.mirror.ReceiverClient
 import aether.android.ui.AetherRoot
 import aether.core.ReceiverInfo
 import android.Manifest
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.projection.MediaProjectionConfig
 import android.media.projection.MediaProjectionManager
 import android.os.Build
 import android.os.Bundle
+import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 
 class MainActivity : ComponentActivity() {
     /** Link recebido pelo "Compartilhar" de outro app, aguardando a escolha do PC. */
@@ -24,7 +32,13 @@ class MainActivity : ComponentActivity() {
     /** Android 17+: acesso à rede local negado (sem ele o PC fica invisível). */
     val localNetworkBlocked = mutableStateOf(false)
 
+    /** PC para o qual a pessoa está escolhendo um app (abre a lista com busca). */
+    val pickingAppFor = mutableStateOf<ReceiverInfo?>(null)
+
     private var mirrorTarget: ReceiverInfo? = null
+
+    /** App escolhido na lista, aberto quando o espelhamento começar. */
+    private var mirrorApp: String? = null
 
     private val permissions = registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) {
         localNetworkBlocked.value = localNetworkDenied()
@@ -40,7 +54,10 @@ class MainActivity : ComponentActivity() {
         val target = mirrorTarget ?: return@registerForActivityResult
         val data = result.data
         if (result.resultCode == RESULT_OK && data != null) {
+            // Limpa o resultado anterior: o que for observado abaixo é sempre desta tentativa.
+            MirrorState.set(MirrorStatus.Connecting(target.name))
             MirrorService.start(this, result.resultCode, data, target.host, target.port, target.name)
+            mirrorApp?.let(::openWhenMirroring)
         }
     }
 
@@ -64,9 +81,10 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
     }
 
-    /** Espelhar a tela no PC escolhido. */
-    fun startMirror(target: ReceiverInfo) {
+    /** Espelhar a tela no PC escolhido. Com [appPackage], abre esse app assim que começar. */
+    fun startMirror(target: ReceiverInfo, appPackage: String? = null) {
         mirrorTarget = target
+        mirrorApp = appPackage
         aether.lastReceiverId = target.id
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             audioPermission.launch(Manifest.permission.RECORD_AUDIO)
@@ -79,7 +97,24 @@ class MainActivity : ComponentActivity() {
 
     private fun askScreenCapture() {
         val mpm = getSystemService(MediaProjectionManager::class.java)
-        screenCapture.launch(mpm.createScreenCaptureIntent())
+        // O app já foi escolhido na lista do Aether: pede direto a tela inteira, sem o seletor do
+        // Android (que não tem busca e não aceita um app pré-selecionado).
+        val intent = if (mirrorApp != null && Build.VERSION.SDK_INT >= 34) {
+            mpm.createScreenCaptureIntent(MediaProjectionConfig.createConfigForDefaultDisplay())
+        } else {
+            mpm.createScreenCaptureIntent()
+        }
+        screenCapture.launch(intent)
+    }
+
+    /** Só troca de app depois de conectar: se falhar, a pessoa continua no Aether e vê o erro. */
+    private fun openWhenMirroring(packageName: String) {
+        lifecycleScope.launch {
+            val st = MirrorState.status.first { it !is MirrorStatus.Connecting }
+            if (st is MirrorStatus.Mirroring && !InstalledApps.open(this@MainActivity, packageName)) {
+                Toast.makeText(this@MainActivity, "Não foi possível abrir o app", Toast.LENGTH_LONG).show()
+            }
+        }
     }
 
     /** Envia um link para o PC tocar. Bloqueante: chamar fora da main thread. */

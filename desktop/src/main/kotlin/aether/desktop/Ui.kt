@@ -88,8 +88,11 @@ private val scheme = darkColorScheme(
 @Composable
 internal fun AetherTheme(content: @Composable () -> Unit) = MaterialTheme(colorScheme = scheme, content = content)
 
-internal fun appLogo(): BitmapPainter? = runCatching {
-    Thread.currentThread().contextClassLoader.getResourceAsStream("aether.png")?.use { BitmapPainter(ImageIO.read(it).toComposeImageBitmap()) }
+internal fun appLogo(): BitmapPainter? = imageResource("aether.png")
+
+/** Imagem empacotada com o app (logo, foto do Sobre). */
+internal fun imageResource(name: String): BitmapPainter? = runCatching {
+    Thread.currentThread().contextClassLoader.getResourceAsStream(name)?.use { BitmapPainter(ImageIO.read(it).toComposeImageBitmap()) }
 }.getOrNull()
 
 @Composable
@@ -164,15 +167,19 @@ fun AetherApp(
 
                 NowPlaying(playerStatus, mirroringFrom, receiver)
 
+                TvModeSection(receiver)
+                RemotesSection(receiver, settings)
+
                 // Como conectar
                 Section("Como enviar para este PC") {
                     Step("1", "Celular Android com o app Aether", "Abra o Aether no celular, escolha \"$name\" e toque em Espelhar tela ou envie um link de vídeo. Também funciona pelo Compartilhar de outros apps.")
                     Step("2", "Apps com DLNA / UPnP", "VLC, BubbleUPnP, Web Video Caster, Kodi e outros mostram \"$name\" na lista de aparelhos para transmitir.")
-                    Step("3", "Mesma rede", "O celular e o PC precisam estar no mesmo Wi-Fi ou rede local.")
+                    Step("3", "Controle remoto", "Na aba Controle do app do celular: setas, OK, play/pausa, volume, touchpad e teclado para usar o Modo TV do sofá.")
+                    Step("4", "Mesma rede", "O celular e o PC precisam estar no mesmo Wi-Fi ou rede local.")
                     Spacer(Modifier.height(6.dp))
                     Text(
-                        "Netflix, Prime Video, Disney+ e outros serviços com DRM só transmitem para aparelhos certificados (Chromecast, TVs) " +
-                            "e bloqueiam a captura de tela: no espelhamento eles aparecem pretos.",
+                        "Netflix, Prime Video, Disney+ e outros serviços com DRM não transmitem nem espelham para o Aether (eles só aceitam aparelhos certificados). " +
+                            "Para assistir no PC, use o Modo TV acima: o serviço roda no navegador, oficialmente, e o celular vira o controle.",
                         color = Muted, fontSize = 12.sp,
                     )
                 }

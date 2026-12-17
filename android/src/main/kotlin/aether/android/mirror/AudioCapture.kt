@@ -24,6 +24,10 @@ class AudioCapture(private val projection: MediaProjection, private val out: (Fr
     private var thread: Thread? = null
     @Volatile private var running = false
 
+    /** Último instante (ms) em que o áudio capturado não era silêncio total. */
+    @Volatile var lastSoundAtMs = System.currentTimeMillis()
+        private set
+
     /** Devolve false se o aparelho não permitir capturar o áudio. */
     @RequiresPermission(Manifest.permission.RECORD_AUDIO)
     fun start(): Boolean {
@@ -88,6 +92,7 @@ class AudioCapture(private val projection: MediaProjection, private val out: (Fr
         while (running) {
             val n = r.read(pcm, 0, pcm.size, AudioRecord.READ_BLOCKING)
             if (n <= 0) continue
+            if (hasSound(pcm, n)) lastSoundAtMs = System.currentTimeMillis()
             // Relógio do áudio no mesmo tempo do vídeo (System.nanoTime), corrigido se escorregar.
             val nowUs = System.nanoTime() / 1000
             val expected = anchorUs + frames * 1_000_000L / SAMPLE_RATE
@@ -118,6 +123,16 @@ class AudioCapture(private val projection: MediaProjection, private val out: (Fr
                 c.releaseOutputBuffer(outIdx, false)
             }
         }
+    }
+
+    private fun hasSound(pcm: ByteArray, n: Int): Boolean {
+        var i = 0
+        while (i + 1 < n) {
+            val v = (pcm[i].toInt() and 0xFF) or (pcm[i + 1].toInt() shl 8)
+            if (v > 8 || v < -8) return true
+            i += 2
+        }
+        return false
     }
 
     private fun durationUs(bytes: Int) = bytes.toLong() / BYTES_PER_FRAME * 1_000_000L / SAMPLE_RATE

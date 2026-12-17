@@ -6,6 +6,8 @@ import aether.core.FrameReader
 import aether.core.FrameType
 import aether.core.Hello
 import aether.core.PlayUrl
+import aether.core.RemoteCommand
+import aether.core.RemoteKey
 import aether.core.SessionMode
 import java.io.IOException
 import java.net.InetSocketAddress
@@ -19,6 +21,9 @@ interface MirrorListener {
     fun mirrorStarted(hello: Hello, from: String, streamUrl: String)
     fun mirrorEnded(hello: Hello, reason: String?)
     fun playUrlRequested(request: PlayUrl, from: String, deviceName: String)
+
+    /** Botões de volume do celular durante o espelhamento: volume do Aether no PC. */
+    fun mirrorVolume(key: RemoteKey)
     fun log(text: String)
 }
 
@@ -27,7 +32,11 @@ interface MirrorListener {
  * AAC, convertidos em MPEG-TS para o VLC) e comandos curtos como "tocar este link".
  * Só um espelhamento por vez: um novo substitui o anterior.
  */
-class MirrorServer(private val listener: MirrorListener) {
+class MirrorServer(
+    private val listener: MirrorListener,
+    /** Sessão de controle remoto (pareamento + teclado/mouse); cuida da conexão até o fim. */
+    private val remote: (Socket, FrameReader, Hello, String) -> Unit,
+) {
     private var server: ServerSocket? = null
     @Volatile private var active: Socket? = null
 
@@ -71,6 +80,7 @@ class MirrorServer(private val listener: MirrorListener) {
                 when (hello.mode) {
                     SessionMode.CONTROL -> control(reader, hello, from)
                     SessionMode.MIRROR -> mirror(s, reader, hello, from)
+                    SessionMode.REMOTE -> remote(s, reader, hello, from)
                 }
             } catch (_: SocketTimeoutException) {
                 listener.log("Conexão de $from parou de responder")
@@ -110,6 +120,7 @@ class MirrorServer(private val listener: MirrorListener) {
                     FrameType.VIDEO_CONFIG -> muxer.setVideoConfig(f.payload)
                     FrameType.VIDEO -> muxer.writeVideo(f.payload, f.ptsUs, f.isKey)
                     FrameType.AUDIO -> muxer.writeAudio(f.payload, f.ptsUs)
+                    FrameType.REMOTE -> (RemoteCommand.from(f) as? RemoteCommand.Key)?.let { listener.mirrorVolume(it.key) }
                     FrameType.BYE -> { reason = "o celular parou o espelhamento"; break@loop }
                     else -> Unit
                 }

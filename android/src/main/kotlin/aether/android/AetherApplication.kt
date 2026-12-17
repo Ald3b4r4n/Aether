@@ -1,5 +1,7 @@
 package aether.android
 
+import aether.android.mirror.MediaMuter
+import aether.android.remote.RemoteSession
 import aether.android.update.ReleaseInfo
 import aether.android.update.SemVer
 import aether.android.update.UpdateChecker
@@ -44,12 +46,21 @@ class AetherApplication : Application() {
         super.onCreate()
         createChannels()
         updateDownloads.restore()
+        MediaMuter.restoreIfLeft(this)
     }
 
     /** Nome do celular mostrado no PC. */
     val deviceName: String
         get() = runCatching { Settings.Global.getString(contentResolver, Settings.Global.DEVICE_NAME) }.getOrNull()
             ?.takeIf { it.isNotBlank() } ?: "${Build.MANUFACTURER} ${Build.MODEL}".trim()
+
+    /** Identidade estável do celular, usada no pareamento do controle remoto. */
+    val deviceId: String by lazy {
+        prefs.getString("deviceId", null) ?: java.util.UUID.randomUUID().toString().also { prefs.edit().putString("deviceId", it).apply() }
+    }
+
+    /** Controle remoto do PC (uma conexão por vez). */
+    val remote by lazy { RemoteSession(deviceName, deviceId, BuildConfig.VERSION_NAME) }
 
     /** PCs adicionados pelo IP (quando a descoberta automática não alcança). */
     var manualHosts: Set<String>

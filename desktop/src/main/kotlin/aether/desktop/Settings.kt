@@ -11,7 +11,7 @@ import java.util.UUID
 import java.util.prefs.Preferences
 
 /** Preferências do PC (registro do Windows, via java.util.prefs). */
-class DesktopSettings {
+class DesktopSettings : aether.desktop.remote.TrustedRemotes {
     private val prefs = Preferences.userRoot().node("io/github/ald3b4r4n/aether")
 
     /** Identidade estável do receptor (descoberta e UDN do DLNA). */
@@ -31,6 +31,29 @@ class DesktopSettings {
     var trayHintShown: Boolean
         get() = prefs.getBoolean("trayHintShown", false)
         set(v) { prefs.putBoolean("trayHintShown", v); prefs.flush() }
+
+    /** Celulares autorizados a controlar o PC: id -> nome. */
+    private val remotes = prefs.node("remotes")
+    private val _trusted = MutableStateFlow(readRemotes())
+    val trustedRemotes: StateFlow<Map<String, String>> = _trusted.asStateFlow()
+
+    override fun isTrusted(id: String) = id.isNotBlank() && _trusted.value.containsKey(id)
+
+    override fun trust(id: String, name: String) {
+        remotes.put(id.take(64), name.take(60))
+        remotes.flush()
+        _trusted.value = readRemotes()
+    }
+
+    fun forget(id: String) {
+        remotes.remove(id)
+        remotes.flush()
+        _trusted.value = readRemotes()
+    }
+
+    private fun readRemotes(): Map<String, String> = runCatching {
+        remotes.keys().associateWith { remotes.get(it, "Celular") }
+    }.getOrDefault(emptyMap())
 
     private fun defaultName(): String {
         val host = runCatching { InetAddress.getLocalHost().hostName }.getOrNull()?.substringBefore('.')?.takeIf { it.isNotBlank() }

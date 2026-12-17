@@ -2,8 +2,11 @@ package aether.desktop
 
 import aether.core.Aether
 import aether.core.CHANGELOG
+import aether.core.DESKTOP_LICENSES
+import aether.core.Developer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -25,9 +28,16 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.SystemUpdateAlt
+import androidx.compose.material.icons.automirrored.rounded.OpenInNew
+import androidx.compose.material.icons.rounded.Business
+import androidx.compose.material.icons.rounded.Code
+import androidx.compose.material.icons.rounded.Computer
+import androidx.compose.material.icons.rounded.Language
+import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.PhoneAndroid
+import androidx.compose.material.icons.rounded.Work
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
@@ -45,6 +55,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,11 +64,10 @@ import androidx.compose.ui.unit.sp
 import java.awt.Desktop
 import java.net.URI
 
-internal const val PORTFOLIO_URL = "https://www.antoniorafael.com.br/"
-internal const val COMPANY_URL = "https://www.arsoftwaredevelopment.com.br/"
 internal const val REPO_URL = Aether.REPO_URL
 internal const val RELEASES_URL = "$REPO_URL/releases"
 
+private val Gold = Color(0xFFF5C76B)
 internal val BrandGradient = Brush.linearGradient(listOf(Color(0xFF2A1B6E), Color(0xFF5B3FD6), Color(0xFF38BDF8)))
 
 internal fun openUrl(url: String) {
@@ -129,120 +140,163 @@ internal fun UpdateBanner(updater: DesktopUpdater, onUpdate: (DesktopRelease) ->
     }
 }
 
-/** Conteúdo da janela "Sobre": app, desenvolvedor, novidades e privacidade. */
+/** Conteúdo da janela "Sobre": desenvolvedor, app e atualização, links, novidades, privacidade e licenças. */
 @Composable
 internal fun AboutContent(updater: DesktopUpdater, onUpdate: (DesktopRelease) -> Unit) {
     val state by updater.state.collectAsState()
     Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
-        ) {
-            // Cartão do app
-            Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(BrandGradient).padding(22.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    val logo = remember { appLogo() }
-                    Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
-                        if (logo != null) Image(logo, null, Modifier.size(56.dp)) else Icon(Icons.Filled.Cast, null, tint = Color.White, modifier = Modifier.size(40.dp))
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
+            DeveloperHeader()
+            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                // Cartão do app
+                Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).padding(22.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        val logo = remember { appLogo() }
+                        Box(Modifier.size(64.dp).clip(RoundedCornerShape(18.dp)).background(Color.White.copy(alpha = 0.16f)), contentAlignment = Alignment.Center) {
+                            if (logo != null) Image(logo, null, Modifier.size(56.dp)) else Icon(Icons.Filled.Cast, null, tint = Color.White, modifier = Modifier.size(40.dp))
+                        }
+                        Spacer(Modifier.width(16.dp))
+                        Column {
+                            Text("Aether", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
+                            Text("versão ${BuildInfo.VERSION} · ${osName()}", fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
+                        }
                     }
-                    Spacer(Modifier.width(16.dp))
-                    Column {
-                        Text("Aether", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                        Text("versão ${BuildInfo.VERSION} · ${osName()}", fontFamily = FontFamily.Monospace, fontSize = 13.sp, color = Color.White.copy(alpha = 0.85f))
-                    }
+                    Spacer(Modifier.height(14.dp))
+                    Text(
+                        "Transforma o PC em uma central de mídia na rede local, como uma TV: recebe vídeos de apps compatíveis com DLNA " +
+                            "e o espelhamento da tela e do áudio do celular. Livre e de código aberto, sem nuvem e sem coleta de dados.",
+                        color = Color.White, fontSize = 14.sp,
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    UpdateSection(state, updater, onUpdate)
                 }
-                Spacer(Modifier.height(14.dp))
-                Text(
-                    "Transforma o PC em uma central de mídia na rede local, como uma TV: recebe vídeos de apps compatíveis com DLNA " +
-                        "e o espelhamento da tela e do áudio do celular. Livre e de código aberto, sem nuvem e sem coleta de dados.",
-                    color = Color.White, fontSize = 14.sp,
-                )
-                Spacer(Modifier.height(16.dp))
-                UpdateSection(state, updater, onUpdate)
-            }
 
-            // Desenvolvedor
-            Section("Desenvolvedor") {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(56.dp).clip(CircleShape).background(BrandGradient), contentAlignment = Alignment.Center) {
-                        Text("AR", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
-                    }
-                    Spacer(Modifier.width(14.dp))
-                    Column {
-                        Text(DEVELOPER_NAME, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                        Text(DEVELOPER_ROLE, fontSize = 14.sp, color = Muted)
-                    }
-                }
-                Spacer(Modifier.height(12.dp))
-                Text(DEVELOPER_BIO, fontSize = 14.sp)
-                Spacer(Modifier.height(10.dp))
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    DEVELOPER_SKILLS.forEach { Chip(it) }
-                }
-                Spacer(Modifier.height(10.dp))
-                LinkRow("Site e portfólio", "antoniorafael.com.br") { openUrl(PORTFOLIO_URL) }
-                HorizontalDivider(color = PanelHi)
-                LinkRow("AR Software Development", "arsoftwaredevelopment.com.br") { openUrl(COMPANY_URL) }
-                Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                // Desenvolvedor
+                Text(Developer.WORK, fontSize = 15.sp)
+                Text(Developer.BIO, fontSize = 14.sp, color = Muted)
+                StackCard(Icons.Rounded.PhoneAndroid, "Android", Developer.ANDROID_LEAD, Developer.ANDROID_STACK, Color(0xFFB794FF))
+                StackCard(Icons.Rounded.Computer, "Desktop", Developer.DESKTOP_LEAD, Developer.DESKTOP_STACK, Color(0xFF6EA8FF))
+
+                Section("Links") {
+                    LinkRow(Icons.Rounded.Language, "Site e portfólio", "antoniorafael.com.br") { openUrl(Developer.SITE_URL) }
+                    LinkRow(Icons.Rounded.Business, "A&R Software Development", "arsoftwaredevelopment.com.br") { openUrl(Developer.COMPANY_URL) }
+                    LinkRow(Icons.Rounded.Code, "Repositório do Aether", REPO_URL.removePrefix("https://")) { openUrl(REPO_URL) }
+                    LinkRow(Icons.Rounded.Code, "GitHub", Developer.GITHUB_URL.removePrefix("https://")) { openUrl(Developer.GITHUB_URL) }
+                    LinkRow(Icons.Rounded.Work, "LinkedIn", Developer.LINKEDIN_NAME) { openUrl(Developer.LINKEDIN_URL) }
+                    Spacer(Modifier.height(10.dp))
                     Button(
-                        onClick = { openUrl(PORTFOLIO_URL) },
+                        onClick = { openUrl(Developer.SITE_URL) },
                         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06121F)),
                     ) { Text("Quero um app como este", fontWeight = FontWeight.SemiBold) }
-                    OutlinedButton(onClick = { openUrl(REPO_URL) }) { Text("Código-fonte") }
                 }
-            }
 
-            // Novidades
-            Section("Novidades") {
-                var all by remember { mutableStateOf(false) }
-                val entries = if (all) CHANGELOG else CHANGELOG.take(3)
-                entries.forEach { e ->
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("v${e.version}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        Spacer(Modifier.width(8.dp))
-                        Text(e.date, color = Muted, fontSize = 12.sp)
-                        if (e.version == BuildInfo.VERSION) {
+                // Novidades
+                Section("Novidades") {
+                    var all by remember { mutableStateOf(false) }
+                    val entries = if (all) CHANGELOG else CHANGELOG.take(3)
+                    entries.forEach { e ->
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text("v${e.version}", fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
                             Spacer(Modifier.width(8.dp))
-                            Text("atual", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            Text(e.date, color = Muted, fontSize = 12.sp)
+                            if (e.version == BuildInfo.VERSION) {
+                                Spacer(Modifier.width(8.dp))
+                                Text("atual", color = Accent, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            }
+                        }
+                        e.notes.forEach { n ->
+                            Row {
+                                Text("•", color = Accent, modifier = Modifier.width(16.dp))
+                                Text(n, fontSize = 13.sp)
+                            }
+                        }
+                        Spacer(Modifier.height(6.dp))
+                    }
+                    Row {
+                        if (CHANGELOG.size > 3) TextButton(onClick = { all = !all }) { Text(if (all) "Mostrar menos" else "Mostrar tudo") }
+                        TextButton(onClick = { openUrl(RELEASES_URL) }) { Text("Ver todas as versões") }
+                    }
+                }
+
+                Section("Privacidade") {
+                    Text(
+                        "Tudo acontece na sua rede local: o vídeo vai direto do celular ou do app para o PC, sem passar por servidor ou nuvem. " +
+                            "A internet só é usada para tocar os links que você enviar e para verificar e baixar atualizações do Aether no GitHub.",
+                        fontSize = 13.sp, color = Muted,
+                    )
+                }
+
+                Section("Licenças") {
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        DESKTOP_LICENSES.forEach {
+                            Column {
+                                Text(it.title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                                Text(it.detail, fontSize = 12.sp, color = Muted)
+                            }
                         }
                     }
-                    e.notes.forEach { n ->
-                        Row {
-                            Text("•", color = Accent, modifier = Modifier.width(16.dp))
-                            Text(n, fontSize = 13.sp)
-                        }
-                    }
-                    Spacer(Modifier.height(6.dp))
                 }
-                Row {
-                    if (CHANGELOG.size > 3) TextButton(onClick = { all = !all }) { Text(if (all) "Mostrar menos" else "Mostrar tudo") }
-                    TextButton(onClick = { openUrl(RELEASES_URL) }) { Text("Ver todas as versões") }
+
+                Column(Modifier.fillMaxWidth().padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Text("Aether ${BuildInfo.VERSION} · Kotlin + Compose · VLC", fontSize = 12.sp, color = Muted)
+                    Text("Feito no Brasil por ${Developer.NAME}", fontSize = 12.sp, color = Color(0xFF5A6488))
                 }
-            }
-
-            Section("Privacidade") {
-                Text(
-                    "Tudo acontece na sua rede local: o vídeo vai direto do celular ou do app para o PC, sem passar por servidor ou nuvem. " +
-                        "A internet só é usada para tocar os links que você enviar e para verificar e baixar atualizações do Aether no GitHub.",
-                    fontSize = 13.sp, color = Muted,
-                )
-            }
-
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
-                Text("Feito com ♥ no Brasil", fontSize = 12.sp, color = Muted)
-                Text("GPL-3.0 License · © 2026 $DEVELOPER_NAME", fontFamily = FontFamily.Monospace, fontSize = 12.sp, color = Color(0xFF5A6488))
             }
         }
     }
 }
 
-internal const val DEVELOPER_NAME = "Antônio Rafael"
-internal const val DEVELOPER_ROLE = "Engenheiro de Software"
-internal const val DEVELOPER_BIO =
-    "Engenheiro de software. Desenvolvo aplicativos e programas: aplicativos de celular em Kotlin e Flutter e programas " +
-        "de computador em C, C#, C++, Kotlin, entre outras linguagens."
-internal val DEVELOPER_SKILLS = listOf("Kotlin", "Flutter", "C", "C#", "C++", "Android", "Windows")
+/** Topo com o gradiente da marca, a foto e o cargo. */
+@Composable
+private fun DeveloperHeader() {
+    val photo = remember { imageResource("about_photo.jpg") }
+    Column(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+            .background(BrandGradient)
+            .padding(horizontal = 24.dp, vertical = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        val frame = Modifier.size(112.dp).clip(CircleShape).border(3.dp, Gold, CircleShape)
+        if (photo != null) {
+            Image(photo, Developer.NAME, frame, contentScale = ContentScale.Crop)
+        } else {
+            Box(frame.background(Color.White.copy(alpha = 0.15f)), contentAlignment = Alignment.Center) {
+                Icon(Icons.Rounded.Person, null, Modifier.size(56.dp), tint = Color.White)
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(Developer.NAME, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+        Text(Developer.ROLE, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Gold)
+        Spacer(Modifier.height(4.dp))
+        Text(Developer.COMPANY, fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
+    }
+}
+
+@Composable
+private fun StackCard(icon: ImageVector, title: String, lead: String, tech: List<String>, accent: Color) {
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Panel).padding(18.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(accent.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) {
+                Icon(icon, null, tint = accent)
+            }
+            Spacer(Modifier.width(12.dp))
+            Column {
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(lead, fontSize = 12.sp, color = Muted)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            tech.forEach {
+                Text(
+                    it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                )
+            }
+        }
+    }
+}
 
 private fun osName(): String = System.getProperty("os.name").orEmpty().let { if (it.lowercase().contains("win")) "Windows" else it }
 
@@ -298,19 +352,17 @@ internal fun Section(title: String, content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun Chip(text: String) {
-    Box(Modifier.clip(RoundedCornerShape(50)).background(PanelHi).padding(horizontal = 10.dp, vertical = 4.dp)) {
-        Text(text, fontSize = 12.sp, color = Color(0xFFCFD6F2))
-    }
-}
-
-@Composable
-private fun LinkRow(title: String, subtitle: String, onClick: () -> Unit) {
-    Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+private fun LinkRow(icon: ImageVector, title: String, subtitle: String, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(horizontal = 4.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(icon, null, tint = Accent)
+        Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             Text(subtitle, color = Muted, fontSize = 12.sp)
         }
-        Text("↗", color = Muted)
+        Icon(Icons.AutoMirrored.Rounded.OpenInNew, null, Modifier.size(18.dp), tint = Muted)
     }
 }

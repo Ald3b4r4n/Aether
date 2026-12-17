@@ -9,6 +9,8 @@ import aether.core.Frame
 import aether.core.FrameType
 import aether.core.FrameWriter
 import aether.core.Hello
+import aether.core.RemoteCommand
+import aether.core.RemoteKey
 import aether.core.SessionMode
 import android.Manifest
 import android.app.Notification
@@ -53,6 +55,9 @@ class MirrorService : Service() {
     private var wifiLock: WifiManager.WifiLock? = null
     private var displayListener: DisplayManager.DisplayListener? = null
     @Volatile private var stopping = false
+    private val muter by lazy { MediaMuter(this) }
+    @Volatile private var mutedAtMs = 0L
+    private var receiverName = ""
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -62,12 +67,15 @@ class MirrorService : Service() {
                 finish(null)
                 return START_NOT_STICKY
             }
+            ACTION_VOL_UP -> { sender?.send(RemoteCommand.Key(RemoteKey.VOLUME_UP).toFrame()); return START_NOT_STICKY }
+            ACTION_VOL_DOWN -> { sender?.send(RemoteCommand.Key(RemoteKey.VOLUME_DOWN).toFrame()); return START_NOT_STICKY }
             ACTION_START -> {
                 val code = intent.getIntExtra(EXTRA_CODE, 0)
                 val data = IntentCompat.getParcelableExtra(intent, EXTRA_DATA, Intent::class.java)
                 val host = intent.getStringExtra(EXTRA_HOST)
                 val port = intent.getIntExtra(EXTRA_PORT, 0)
                 val name = intent.getStringExtra(EXTRA_NAME) ?: host.orEmpty()
+                receiverName = name
                 if (data == null || host == null || port == 0) {
                     stopSelf()
                     return START_NOT_STICKY
@@ -128,16 +136,51 @@ class MirrorService : Service() {
             }
             wifiLock = getSystemService(WifiManager::class.java)
                 .createWifiLock(WifiManager.WIFI_MODE_FULL_LOW_LATENCY, "aether:mirror").apply { setReferenceCounted(false); acquire() }
+            // Som só no PC: silencia a mídia no celular (notificações e ligações continuam).
+            val muted = audio != null && MediaMuter.isEnabled(this) && main.let { h ->
+                val done = java.util.concurrent.CompletableFuture<Boolean>()
+                h.post { done.complete(muter.mute()) }
+                runCatching { done.get(2, TimeUnit.SECONDS) }.getOrDefault(false)
+            }
+            if (muted) mutedAtMs = System.currentTimeMillis()
             pinger = Executors.newSingleThreadScheduledExecutor().apply {
-                scheduleWithFixedDelay({ sender?.send(Frame(FrameType.PING)) }, 2, 2, TimeUnit.SECONDS)
+                scheduleWithFixedDelay({
+                    sender?.send(Frame(FrameType.PING))
+                    checkCapturedSound()
+                }, 2, 2, TimeUnit.SECONDS)
             }
             watchRotation(screenW, screenH)
             MirrorState.set(MirrorStatus.Mirroring(name, encoder.width, encoder.height, audio != null))
-            update(name, if (audio != null) "Tela e áudio no PC" else "Tela no PC (sem áudio)")
+            update(
+                name,
+                when {
+                    audio == null -> "Tela no PC (sem áudio)"
+                    muted -> "Tela e som no PC · som de mídia desligado no celular"
+                    else -> "Tela e áudio no PC"
+                },
+            )
         } catch (e: IOException) {
             finish("Não foi possível conectar em $host: ${e.message}")
         } catch (e: Exception) {
             finish("Falha ao iniciar o espelhamento: ${e.message}")
+        }
+    }
+
+    /**
+     * Se a mídia está tocando mas a captura só traz silêncio, o som não está indo para o PC
+     * (o app proíbe a captura, ou o aparelho aplica o volume zerado na captura): devolve o som
+     * ao celular para a pessoa não ficar sem áudio nenhum.
+     */
+    private fun checkCapturedSound() {
+        val a = audio ?: return
+        if (!muter.active || stopping) return
+        val now = System.currentTimeMillis()
+        if (now - mutedAtMs < SILENCE_MS || now - a.lastSoundAtMs < SILENCE_MS) return
+        if (!muter.isMusicPlaying()) return
+        main.post {
+            if (stopping || !muter.active) return@post
+            muter.restore()
+            update(receiverName, "O som voltou para o celular: este app não libera o áudio para o PC")
         }
     }
 
@@ -177,6 +220,7 @@ class MirrorService : Service() {
         if (stopping) return
         stopping = true
         MirrorState.set(if (error != null) MirrorStatus.Failed(error) else MirrorStatus.Idle)
+        if (Looper.myLooper() == Looper.getMainLooper()) muter.restore() else main.post { muter.restore() }
         displayListener?.let { runCatching { getSystemService(DisplayManager::class.java).unregisterDisplayListener(it) } }
         Thread({
             runCatching { pinger?.shutdownNow() }
@@ -209,9 +253,14 @@ class MirrorService : Service() {
             .setContentText(text)
             .setOngoing(true)
             .setContentIntent(open)
+            .addAction(Notification.Action.Builder(null, "Vol −", service(ACTION_VOL_DOWN, 2)).build())
+            .addAction(Notification.Action.Builder(null, "Vol +", service(ACTION_VOL_UP, 3)).build())
             .addAction(Notification.Action.Builder(null, "Parar", stop).build())
             .build()
     }
+
+    private fun service(action: String, req: Int) =
+        PendingIntent.getService(this, req, Intent(this, MirrorService::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
 
     private fun update(receiver: String, text: String) {
         getSystemService(android.app.NotificationManager::class.java).notify(NOTIF_ID, notification(receiver, text))
@@ -221,6 +270,9 @@ class MirrorService : Service() {
         private const val NOTIF_ID = 1
         private const val ACTION_START = "aether.mirror.START"
         private const val ACTION_STOP = "aether.mirror.STOP"
+        private const val ACTION_VOL_UP = "aether.mirror.VOL_UP"
+        private const val ACTION_VOL_DOWN = "aether.mirror.VOL_DOWN"
+        private const val SILENCE_MS = 5000L
         private const val EXTRA_CODE = "code"
         private const val EXTRA_DATA = "data"
         private const val EXTRA_HOST = "host"

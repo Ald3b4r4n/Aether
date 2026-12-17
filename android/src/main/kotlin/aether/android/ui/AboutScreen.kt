@@ -4,28 +4,34 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -38,7 +44,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -62,6 +67,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.painterResource
@@ -79,16 +85,17 @@ import aether.android.update.UpdateChecker
 import aether.android.update.UpdateDownloads
 import aether.android.update.UpdateInstaller
 import aether.android.aether
+import aether.core.ANDROID_LICENSES
 import aether.core.CHANGELOG
+import aether.core.Developer
 import java.util.Locale
 
-private const val PORTFOLIO_URL = "https://www.antoniorafael.com.br/"
-private const val COMPANY_URL = "https://www.arsoftwaredevelopment.com.br/"
 private const val REPO_URL = aether.core.Aether.REPO_URL
 private const val RELEASES_URL = "$REPO_URL/releases"
 private const val RECENT_VERSIONS = 5
 
 private val Ink = Color(0xFF0D1120)
+private val Gold = Color(0xFFF5C76B)
 private val Mono = FontFamily.Monospace
 
 @Composable
@@ -97,22 +104,27 @@ fun AboutScreen(activity: MainActivity, onBack: () -> Unit) {
     val update by app.update.collectAsState()
     BackHandler(onBack = onBack)
 
-    LazyColumn(
-        modifier = Modifier.fillMaxSize().safeDrawingPadding(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
+    val uri = LocalUriHandler.current
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar") }
-                Text("Sobre", fontWeight = FontWeight.Bold, fontSize = 20.sp)
-            }
+        DeveloperHeader(onBack)
+        Column(
+            Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            AppCard(update, onCheck = { app.checkForUpdates() })
+            Text(Developer.WORK, fontSize = 15.sp, modifier = Modifier.padding(horizontal = 4.dp))
+            Text(Developer.BIO, fontSize = 14.sp, color = Muted, modifier = Modifier.padding(horizontal = 4.dp))
+            StackCard(R.drawable.ic_about_phone, "Android", Developer.ANDROID_LEAD, Developer.ANDROID_STACK, Color(0xFFB794FF))
+            StackCard(R.drawable.ic_about_computer, "Desktop", Developer.DESKTOP_LEAD, Developer.DESKTOP_STACK, Color(0xFF6EA8FF))
+            LinksCard { url -> runCatching { uri.openUri(url) } }
+            ChangelogCard()
+            PrivacyCard()
+            LicensesCard()
+            Footer()
         }
-        item { AppCard(update, onCheck = { app.checkForUpdates() }) }
-        item { DeveloperCard() }
-        item { ChangelogCard() }
-        item { PrivacyCard() }
-        item { Footer() }
     }
 }
 
@@ -121,7 +133,7 @@ fun AboutScreen(activity: MainActivity, onBack: () -> Unit) {
 @Composable
 private fun AppCard(update: UpdateUiState, onCheck: () -> Unit) {
     val uri = LocalUriHandler.current
-    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(28.dp)).background(BrandGradient)) {
+    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel)) {
         Column(Modifier.padding(24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Box(
@@ -315,43 +327,76 @@ private fun UpdatePanel(release: ReleaseInfo) {
 
 // ---------------------------------------------------------------------------- desenvolvedor
 
+/** Topo com o gradiente da marca (até atrás da barra de status), a foto e o cargo. */
 @Composable
-private fun DeveloperCard() {
-    val uri = LocalUriHandler.current
+private fun DeveloperHeader(onBack: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth()
+            .clip(RoundedCornerShape(bottomStart = 36.dp, bottomEnd = 36.dp))
+            .background(BrandGradient)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)),
+    ) {
+        IconButton(onClick = onBack, modifier = Modifier.padding(4.dp)) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, "Voltar", tint = Color.White)
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(start = 24.dp, end = 24.dp, top = 40.dp, bottom = 28.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Image(
+                painterResource(R.drawable.about_photo),
+                contentDescription = Developer.NAME,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.size(112.dp).clip(CircleShape).border(3.dp, Gold, CircleShape),
+            )
+            Spacer(Modifier.height(16.dp))
+            Text(Developer.NAME, fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Color.White)
+            Text(Developer.ROLE, fontSize = 16.sp, fontWeight = FontWeight.Medium, color = Gold)
+            Spacer(Modifier.height(4.dp))
+            Text(Developer.COMPANY, fontSize = 14.sp, color = Color.White.copy(alpha = 0.85f))
+        }
+    }
+}
+
+@Composable
+private fun StackCard(icon: Int, title: String, lead: String, tech: List<String>, accent: Color) {
     SectionCard {
-        CardTitle(Icons.Filled.Person, "Desenvolvedor")
-        Spacer(Modifier.height(16.dp))
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(56.dp).clip(CircleShape).background(BrandGradient), contentAlignment = Alignment.Center) {
-                Text("AR", color = Color.White, fontWeight = FontWeight.Black, fontSize = 20.sp)
-            }
-            Spacer(Modifier.width(14.dp))
+            Box(
+                Modifier.size(40.dp).clip(RoundedCornerShape(13.dp)).background(accent.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center,
+            ) { Icon(painterResource(icon), contentDescription = null, tint = accent) }
+            Spacer(Modifier.width(12.dp))
             Column {
-                Text("Antônio Rafael", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
-                Text("Engenheiro de Software", fontSize = 14.sp, color = Muted)
+                Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
+                Text(lead, fontSize = 12.sp, color = Muted)
             }
         }
-        Spacer(Modifier.height(14.dp))
-        Text(
-            "Engenheiro de software. Desenvolvo aplicativos e programas: aplicativos de celular em Kotlin e Flutter e programas " +
-                "de computador em C, C#, C++, Kotlin, entre outras linguagens.",
-            fontSize = 14.sp,
-        )
         Spacer(Modifier.height(12.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf("Kotlin", "Flutter", "C", "C#", "C++", "Android", "Windows").forEach { skill ->
-                Box(Modifier.clip(RoundedCornerShape(50)).background(PanelHi).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                    Text(skill, fontSize = 12.sp)
-                }
+            tech.forEach {
+                Text(
+                    it, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = accent,
+                    modifier = Modifier.clip(RoundedCornerShape(10.dp)).background(accent.copy(alpha = 0.14f)).padding(horizontal = 10.dp, vertical = 5.dp),
+                )
             }
         }
-        Spacer(Modifier.height(16.dp))
-        LinkRow(Icons.Filled.Person, "Site e portfólio", "antoniorafael.com.br") { uri.openUri(PORTFOLIO_URL) }
-        HorizontalDivider(Modifier.padding(vertical = 4.dp), color = PanelHi)
-        LinkRow(Icons.Filled.Build, "AR Software Development", "arsoftwaredevelopment.com.br") { uri.openUri(COMPANY_URL) }
-        Spacer(Modifier.height(16.dp))
+    }
+}
+
+@Composable
+private fun LinksCard(open: (String) -> Unit) {
+    SectionCard {
+        CardTitle(Icons.Filled.Person, "Links")
+        Spacer(Modifier.height(8.dp))
+        LinkRow(R.drawable.ic_about_globe, "Site e portfólio", "antoniorafael.com.br") { open(Developer.SITE_URL) }
+        LinkRow(R.drawable.ic_about_work, "A&R Software Development", "arsoftwaredevelopment.com.br") { open(Developer.COMPANY_URL) }
+        LinkRow(R.drawable.ic_about_code, "Repositório do Aether", REPO_URL.removePrefix("https://")) { open(REPO_URL) }
+        LinkRow(R.drawable.ic_about_code, "GitHub", Developer.GITHUB_URL.removePrefix("https://")) { open(Developer.GITHUB_URL) }
+        LinkRow(R.drawable.ic_about_work, "LinkedIn", Developer.LINKEDIN_NAME) { open(Developer.LINKEDIN_URL) }
+        Spacer(Modifier.height(12.dp))
         Button(
-            onClick = { uri.openUri(PORTFOLIO_URL) },
+            onClick = { open(Developer.SITE_URL) },
             colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = Color(0xFF06121F)),
             modifier = Modifier.fillMaxWidth(),
         ) { Text("Quero um app como este", fontWeight = FontWeight.SemiBold) }
@@ -359,18 +404,18 @@ private fun DeveloperCard() {
 }
 
 @Composable
-private fun LinkRow(icon: ImageVector, label: String, host: String, onClick: () -> Unit) {
+private fun LinkRow(icon: Int, label: String, host: String, onClick: () -> Unit) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable(onClick = onClick).padding(vertical = 10.dp, horizontal = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Icon(icon, contentDescription = null, tint = Indigo)
+        Icon(painterResource(icon), contentDescription = null, tint = Accent)
         Spacer(Modifier.width(14.dp))
         Column(Modifier.weight(1f)) {
             Text(label, fontWeight = FontWeight.Medium, fontSize = 14.sp)
             Text(host, fontSize = 12.sp, color = Muted)
         }
-        Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null, Modifier.size(20.dp), tint = Muted)
+        Icon(painterResource(R.drawable.ic_about_open), contentDescription = null, Modifier.size(18.dp), tint = Muted)
     }
 }
 
@@ -450,6 +495,24 @@ private fun PrivacyCard() {
     }
 }
 
+// ---------------------------------------------------------------------------- licenças
+
+@Composable
+private fun LicensesCard() {
+    SectionCard {
+        CardTitle(Icons.Filled.Info, "Licenças")
+        Spacer(Modifier.height(12.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            ANDROID_LICENSES.forEach {
+                Column {
+                    Text(it.title, fontWeight = FontWeight.Medium, fontSize = 14.sp)
+                    Text(it.detail, fontSize = 12.sp, color = Muted)
+                }
+            }
+        }
+    }
+}
+
 @Composable
 private fun SectionCard(content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp)).background(Panel).padding(20.dp)) { content() }
@@ -467,7 +530,7 @@ private fun CardTitle(icon: ImageVector, text: String) {
 @Composable
 private fun Footer() {
     Column(Modifier.fillMaxWidth().padding(vertical = 16.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Text("Feito com ♥ no Brasil", fontSize = 12.sp, color = Muted)
-        Text("GPL-3.0 License · © 2026 Antônio Rafael", fontFamily = Mono, fontSize = 12.sp, color = Color(0xFF5A6488))
+        Text("Aether ${BuildConfig.VERSION_NAME} · Kotlin + Compose", fontSize = 12.sp, color = Muted)
+        Text("Feito no Brasil por ${Developer.NAME}", fontSize = 12.sp, color = Color(0xFF5A6488))
     }
 }

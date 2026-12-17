@@ -9,6 +9,8 @@ import aether.desktop.dlna.RendererBackend
 import aether.desktop.dlna.Ssdp
 import aether.desktop.mirror.MirrorListener
 import aether.desktop.mirror.MirrorServer
+import aether.desktop.remote.Launcher
+import aether.desktop.remote.RemoteHost
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -42,6 +44,9 @@ class Receiver(
     private val udn = "uuid:" + settings.deviceId
     private val discovery = DiscoveryResponder(settings.deviceId, { settings.receiverName }, Aether.TCP_PORT, BuildInfo.VERSION)
 
+    /** Controle remoto pelo celular (teclado, mouse, volume e modo TV). */
+    val remote = RemoteHost(settings, { settings.receiverName }, { openService(it) }, log::add)
+
     private val mirror = MirrorServer(object : MirrorListener {
         override fun mirrorStarted(hello: Hello, from: String, streamUrl: String) {
             _mirroringFrom.value = hello.deviceName
@@ -59,8 +64,17 @@ class Receiver(
             player.play(request.url, request.title ?: request.url.substringAfterLast('/').take(80), PlaySource.LINK, deviceName)
         }
 
+        override fun mirrorVolume(key: aether.core.RemoteKey) {
+            when (key) {
+                aether.core.RemoteKey.VOLUME_UP -> { player.muted = false; player.volume = (player.volume + 10).coerceAtMost(100) }
+                aether.core.RemoteKey.VOLUME_DOWN -> player.volume = (player.volume - 10).coerceAtLeast(0)
+                aether.core.RemoteKey.MUTE -> player.muted = !player.muted
+                else -> Unit
+            }
+        }
+
         override fun log(text: String) = log.add(text)
-    })
+    }, remote::handle)
 
     /** Ponte entre o DLNA e o player: o estado só vale enquanto o que toca veio do DLNA. */
     private val dlnaBackend = object : RendererBackend {
@@ -143,6 +157,12 @@ class Receiver(
         mirror.stopMirror()
         _mirroringFrom.value = null
         player.stop()
+    }
+
+    /** Modo TV: abre o serviço em tela cheia, parando o que o Aether estiver tocando. */
+    fun openService(service: aether.core.StreamingService) {
+        if (player.status.value.state != PlayState.IDLE) stopPlayback()
+        Launcher.open(service)
     }
 
     private fun mirrorStopForOtherMedia() {
